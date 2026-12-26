@@ -16,7 +16,7 @@ import {
 } from "@raycast/api";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { deliver, loadHistory, saveReceipt, Storage } from "./history";
 import { Bot, createRequest, Receipt, Sender, validateMessage } from "./sender";
 import { parseComposeQuery } from "./compose-query";
@@ -293,42 +293,23 @@ function Compose({
   );
 }
 
-export default function Command() {
+const isAccepted = (receipt: Receipt) => receipt.status === "accepted";
+const needsAttention = (receipt: Receipt) => !isAccepted(receipt);
+
+const ReceiptRows = memo(function ReceiptRows({
+  history,
+  bots,
+  include,
+  load,
+  reloadHistory,
+}: {
+  history: Receipt[];
+  bots: Bot[];
+  include: (receipt: Receipt) => boolean;
+  load: () => Promise<void>;
+  reloadHistory: () => Promise<void>;
+}) {
   const { push } = useNavigation();
-  const [bots, setBots] = useState<Bot[]>([]);
-  const [history, setHistory] = useState<Receipt[]>([]);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState<string>();
-  const [selectedId, setSelectedId] = useState<string>();
-  const [searchText, setSearchText] = useState("");
-  const draft = parseComposeQuery(searchText, bots);
-  const reloadHistory = async () => setHistory(await loadHistory(storage));
-  async function load() {
-    setBusy(true);
-    setError(undefined);
-    try {
-      const receipts = await loadHistory(storage);
-      setHistory(receipts);
-      const configured = await sender.list();
-      setBots(configured);
-      const attention = receipts.find(
-        (receipt) => receipt.status !== "accepted",
-      );
-      setSelectedId(
-        attention?.requestId ?? (configured[0] && `bot-${configured[0].alias}`),
-      );
-    } catch {
-      setBots([]);
-      setError(
-        "Check ~/.local/bin/grok-bots and delivery history in your terminal, then reload. Private diagnostics stay hidden.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-  useEffect(() => {
-    void load();
-  }, []);
 
   function receiptRow(receipt: Receipt) {
     const state = states[receipt.status];
@@ -399,6 +380,48 @@ export default function Command() {
       />
     );
   }
+
+  return history.filter(include).map(receiptRow);
+});
+
+export default function Command() {
+  const { push } = useNavigation();
+  const [bots, setBots] = useState<Bot[]>([]);
+  const [history, setHistory] = useState<Receipt[]>([]);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState<string>();
+  const [selectedId, setSelectedId] = useState<string>();
+  const [searchText, setSearchText] = useState("");
+  const draft = parseComposeQuery(searchText, bots);
+  const reloadHistory = useCallback(async () => {
+    setHistory(await loadHistory(storage));
+  }, []);
+  const load = useCallback(async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const receipts = await loadHistory(storage);
+      setHistory(receipts);
+      const configured = await sender.list();
+      setBots(configured);
+      const attention = receipts.find(needsAttention);
+      setSelectedId(
+        attention?.requestId ?? (configured[0] && `bot-${configured[0].alias}`),
+      );
+    } catch {
+      setBots([]);
+      setError(
+        "Check ~/.local/bin/grok-bots and delivery history in your terminal, then reload. Private diagnostics stay hidden.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const receiptProps = { history, bots, load, reloadHistory };
   return (
     <List
       isLoading={busy}
@@ -444,10 +467,7 @@ export default function Command() {
         </List.Section>
       )}
       <List.Section title="Needs attention">
-        {!draft &&
-          history
-            .filter((receipt) => receipt.status !== "accepted")
-            .map(receiptRow)}
+        {!draft && <ReceiptRows {...receiptProps} include={needsAttention} />}
       </List.Section>
       <List.Section title="Message a Bot">
         {(draft ? [draft.bot] : bots).map((bot) => (
@@ -497,10 +517,7 @@ export default function Command() {
         title="Recent deliveries"
         subtitle="Message text isn’t saved"
       >
-        {!draft &&
-          history
-            .filter((receipt) => receipt.status === "accepted")
-            .map(receiptRow)}
+        {!draft && <ReceiptRows {...receiptProps} include={isAccepted} />}
       </List.Section>
       {!busy && !error && (
         <List.EmptyView
