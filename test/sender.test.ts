@@ -19,7 +19,7 @@ const pending: Receipt = {
   createdAt: "2026-11-08T00:00:00.000Z",
   status: "unknown",
 };
-const accepted = { ...pending, status: "accepted", httpStatus: 200 };
+const accepted: Receipt = { ...pending, status: "accepted", httpStatus: 200 };
 const secret = "SYNTHETIC_PRIVATE_KEY_DO_NOT_DISPLAY";
 function memory(): Storage & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -182,7 +182,7 @@ test("journal saves unknown before sending, stores no body, and survives interru
       storage.setItem = async () => {
         throw new Error("disk full");
       };
-      return accepted as Receipt;
+      return accepted;
     },
   );
   assert.deepEqual(result, accepted);
@@ -191,27 +191,31 @@ test("journal saves unknown before sending, stores no body, and survives interru
 });
 
 test("journal failure or corruption prevents send and retains prior IDs", async () => {
+  let sends = 0;
+  const send = async (): Promise<Receipt> => {
+    sends++;
+    return accepted;
+  };
   const storage = memory();
   storage.setItem = async () => {
     throw new Error("disk full");
   };
-  await assert.rejects(
-    deliver(storage, pending, "Hello", async () => {
-      assert.fail("must not send");
-    }),
-  );
+  await assert.rejects(deliver(storage, pending, "Hello", send));
+  assert.equal(sends, 0);
   const corrupt = memory();
   corrupt.data.set("delivery-receipts-v1", "bad JSON");
-  await assert.rejects(
-    deliver(corrupt, pending, "Hello", async () => {
-      assert.fail("must not send");
-    }),
-  );
+  await assert.rejects(deliver(corrupt, pending, "Hello", send));
+  assert.equal(sends, 0);
   const good = memory();
+  const next = {
+    ...pending,
+    requestId: "raycast-test-02",
+    createdAt: "2026-11-08T01:00:00.000Z",
+  };
   await saveReceipt(good, pending);
-  await saveReceipt(good, { ...pending, requestId: "raycast-test-02" });
-  await saveReceipt(good, accepted as Receipt);
-  assert.equal((await loadHistory(good)).length, 2);
+  await saveReceipt(good, next);
+  await saveReceipt(good, accepted);
+  assert.deepEqual(await loadHistory(good), [next, accepted]);
 });
 
 test("concurrent receipt refresh and new journal write retain both IDs", async () => {
@@ -220,7 +224,7 @@ test("concurrent receipt refresh and new journal write retain both IDs", async (
   await saveReceipt(storage, pending);
   await Promise.all([
     saveReceipt(storage, next),
-    saveReceipt(storage, accepted as Receipt),
+    saveReceipt(storage, accepted),
   ]);
   assert.deepEqual(await loadHistory(storage), [accepted, next]);
 });
