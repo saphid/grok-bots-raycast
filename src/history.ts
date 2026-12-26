@@ -8,7 +8,10 @@ const key = "delivery-receipts-v1";
 let writes: Promise<void> = Promise.resolve();
 
 export async function loadHistory(storage: Storage): Promise<Receipt[]> {
-  const raw = await storage.getItem(key);
+  return parseHistory(await storage.getItem(key));
+}
+
+function parseHistory(raw: string | undefined): Receipt[] {
   if (!raw) return [];
   // A corrupt journal must not silently become empty and lose uncertain IDs.
   const rows: unknown = JSON.parse(raw);
@@ -21,15 +24,21 @@ export async function loadHistory(storage: Storage): Promise<Receipt[]> {
   );
 }
 
-export function saveReceipt(storage: Storage, receipt: Receipt): Promise<void> {
+export function saveReceipt(
+  storage: Storage,
+  receipt: Receipt,
+  mode: "update" | "before-send" = "update",
+): Promise<void> {
   // A delayed refresh must not overwrite a newer pending ID.
   const write = writes.then(async () => {
-    const history = await loadHistory(storage);
-    const next = [
+    const raw = await storage.getItem(key);
+    const history = parseHistory(raw);
+    const next = JSON.stringify([
       receipt,
       ...history.filter((row) => row.requestId !== receipt.requestId),
-    ];
-    await storage.setItem(key, JSON.stringify(next));
+    ]);
+    if (mode === "before-send" || next !== raw)
+      await storage.setItem(key, next);
   });
   writes = write.catch(() => {});
   return write;
@@ -42,7 +51,7 @@ export async function deliver(
   message: string,
   send: (pending: Receipt, message: string) => Promise<Receipt>,
 ): Promise<Receipt> {
-  await saveReceipt(storage, pending);
+  await saveReceipt(storage, pending, "before-send");
   const receipt = await send(pending, message);
   try {
     await saveReceipt(storage, receipt);

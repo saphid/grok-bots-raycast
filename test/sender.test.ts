@@ -266,3 +266,42 @@ test("real subprocess ignores stderr and treats shell metacharacters as inert st
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("rechecking an identical receipt skips the write but still reads the journal", async () => {
+  const storage = memory();
+  await saveReceipt(storage, accepted);
+  let writes = 0;
+  const save = storage.setItem;
+  storage.setItem = async (key, value) => {
+    writes++;
+    await save(key, value);
+  };
+  await saveReceipt(storage, { ...accepted });
+  assert.equal(writes, 0);
+
+  const updated = { ...accepted, httpStatus: 202 };
+  await saveReceipt(storage, updated);
+  assert.equal(writes, 1);
+  assert.deepEqual(await loadHistory(storage), [updated]);
+
+  storage.data.set("delivery-receipts-v1", "bad JSON");
+  await assert.rejects(saveReceipt(storage, updated));
+  assert.equal(writes, 1);
+});
+
+test("a matching pending row never bypasses the pre-send write", async () => {
+  const storage = memory();
+  await saveReceipt(storage, pending);
+  storage.setItem = async () => {
+    throw new Error("disk full");
+  };
+  let sends = 0;
+  await assert.rejects(
+    deliver(storage, pending, "Hello", async () => {
+      sends++;
+      return accepted;
+    }),
+    /disk full/,
+  );
+  assert.equal(sends, 0);
+});
