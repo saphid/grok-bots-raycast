@@ -9,13 +9,16 @@ The extension invokes `~/.local/bin/grok-bots` with `spawn`, a fixed executable 
 | `list`                           | None                                                            | JSON array of configured Bot metadata: `alias`, `name`, optional `chatUrl`. |
 | `send <alias> --id <request-id>` | Exact message on stdin                                          | One JSON delivery receipt.                                                  |
 | `status <request-id>`            | Previously used ID                                              | The same locally stored receipt; no network call.                           |
+| `status-many <id> [id ...]`      | 1–20 previously used IDs                                        | JSON array of local receipts in argument order, including duplicates.       |
 | `add <alias>`                    | Interactive private terminal prompts                            | Adds private config without replacing an existing alias.                    |
 | `add <alias> --stdin`            | Private JSON on stdin: `name`, `url`, `key`, optional `chatUrl` | Noninteractive setup; never put the JSON in command arguments or Git.       |
 | `compose <alias>`                | Interactive message prompt                                      | Sends once and prints a receipt.                                            |
 
 Run the bundled CLI from the checkout with `npm run bots -- <command>`.
 
-A receipt contains `requestId`, `bot`, ISO `createdAt`, `status` (`accepted`, `rejected` or `unknown`) and optional `httpStatus`. The CLI also includes a human-readable `note` and optional configured chat link; the extension strips those fields. Exit 0 means accepted; exit 2 means rejected or unknown. Exit 1 means a local error or duplicate refusal. A failed process is not evidence that nothing was sent: inspect the same ID.
+For scripts that check several known IDs, run `~/.local/bin/grok-bots status-many id-a id-b` with the bundled sender. One process reads only the requested files, even for receipts older than the newest 20 shown by `status`. If any ID is invalid or a receipt is unreadable, the command exits 1 and leaves stdout empty. Both status commands read local files only.
+
+A receipt contains `requestId`, `bot`, ISO `createdAt`, `status` (`accepted`, `rejected` or `unknown`) and optional `httpStatus`. The CLI also includes a human-readable `note` and optional configured chat link; the extension strips those fields. For `send` and `compose`, exit 0 means accepted; exit 2 means rejected or unknown. Exit 1 means a local error or duplicate refusal. A failed process is not evidence that nothing was sent: inspect the same ID.
 
 ## Delivery
 

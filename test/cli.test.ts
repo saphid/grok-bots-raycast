@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  mkdirSync,
   mkdtempSync,
   rmSync,
   statSync,
@@ -10,7 +11,7 @@ import {
   writeFileSync,
   unlinkSync,
 } from "node:fs";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Bots, validateBot } from "../cli/bots";
@@ -173,6 +174,49 @@ test("receipt listing keeps readable entries and counts damaged or nonprivate fi
   assert.throws(() => bots.receipt("no-date"), /No readable receipt/);
   assert.throws(() => bots.receipt("wrong-id"), /No readable receipt/);
   assert.throws(() => bots.receipt("nonprivate"), /No readable receipt/);
+});
+
+test("status-many reads exact IDs in order and never prints a partial result", (t) => {
+  const { root } = fixture(t);
+  const dir = join(root, ".config", "grok-bots", "receipts");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const rows = Array.from({ length: 21 }, (_, i) => ({
+    requestId: `id-${i}`,
+    bot: "test",
+    createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+    status: "unknown",
+    note: "fixture",
+  }));
+  for (const row of rows)
+    writeFileSync(join(dir, `${row.requestId}.json`), JSON.stringify(row), {
+      mode: 0o600,
+    });
+  const run = (...ids: string[]) =>
+    spawnSync(
+      process.execPath,
+      [join(__dirname, "../cli/grok-bots.ts"), "status-many", ...ids],
+      { env: { ...process.env, HOME: root }, encoding: "utf8" },
+    );
+  const selected = [rows[20], ...rows.slice(0, 18), rows[20]];
+  const result = run(...selected.map((row) => row.requestId));
+  assert.equal(result.status, 0);
+  assert.deepEqual(JSON.parse(result.stdout), selected);
+  const one = run("id-0");
+  assert.equal(one.status, 0);
+  assert.deepEqual(JSON.parse(one.stdout), [rows[0]]);
+
+  chmodSync(join(dir, "id-1.json"), 0o644);
+  for (const ids of [
+    [],
+    Array(21).fill("id-0"),
+    ["id-0", "missing"],
+    ["id-0", "../config"],
+    ["id-0", "id-1"],
+  ]) {
+    const failure = run(...ids);
+    assert.equal(failure.status, 1);
+    assert.equal(failure.stdout, "");
+  }
 });
 
 test("setup lock refuses overlap and is released after validation failure", (t) => {

@@ -12,13 +12,15 @@ const HELP = `grok-bots — message your existing Grok Bots
   send <alias> [--id <id>]      Read a message from stdin and send it once
   compose <alias>               Write a message interactively
   status [request-id]           Show delivery receipts (not Bot answers)
+  status-many <id> [id ...]     Read 1–20 receipts in request order
 
 Replies appear in Grok Bot. Webhook acceptance is not completion.
 Credentials stay in ~/.config/grok-bots (0700/0600).
 Never put keys or webhook URLs in command arguments or chat.`;
 
 async function main() {
-  const [command, alias, ...args] = process.argv.slice(2);
+  const [command, ...params] = process.argv.slice(2);
+  const [alias, ...args] = params;
   const bots = new Bots();
   if (!command || command === "--help") {
     console.log(HELP);
@@ -32,6 +34,13 @@ async function main() {
     console.log(
       JSON.stringify(alias ? bots.receipt(alias) : bots.recent(), null, 2),
     );
+    return;
+  }
+  if (command === "status-many") {
+    if (params.length < 1 || params.length > 20)
+      throw new Error("Provide 1–20 request IDs for status-many.");
+    const receipts = params.map((id) => bots.receipt(id));
+    console.log(JSON.stringify(receipts, null, 2));
     return;
   }
   if (command === "add" && alias) {
