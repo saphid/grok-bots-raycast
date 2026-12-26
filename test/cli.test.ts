@@ -142,7 +142,7 @@ test("input and unknown-recipient errors perform no network call or receipt writ
 
 test("receipt listing keeps readable entries and counts damaged or nonprivate files", async (t) => {
   const { root, bots } = fixture(t);
-  await bots.send(
+  const good = await bots.send(
     "test",
     "hello",
     "good",
@@ -152,21 +152,26 @@ test("receipt listing keeps readable entries and counts damaged or nonprivate fi
   writeFileSync(join(dir, "invalid-json.json"), "{", { mode: 0o600 });
   writeFileSync(
     join(dir, "no-date.json"),
-    JSON.stringify({ requestId: "no-date", status: "unknown" }),
+    JSON.stringify({ ...good, requestId: "no-date", createdAt: undefined }),
     { mode: 0o600 },
   );
+  writeFileSync(join(dir, "wrong-id.json"), JSON.stringify(good), {
+    mode: 0o600,
+  });
+  const nonprivate = join(dir, "nonprivate.json");
   writeFileSync(
-    join(dir, "nonprivate.json"),
-    readFileSync(join(dir, "good.json")),
-    { mode: 0o644 },
+    nonprivate,
+    JSON.stringify({ ...good, requestId: "nonprivate" }),
   );
+  chmodSync(nonprivate, 0o644);
   const result = bots.recent();
-  assert.equal(result.skipped, 3);
+  assert.equal(result.skipped, 4);
   assert.deepEqual(
     result.receipts.map((receipt) => receipt.requestId),
     ["good"],
   );
   assert.throws(() => bots.receipt("no-date"), /No readable receipt/);
+  assert.throws(() => bots.receipt("wrong-id"), /No readable receipt/);
   assert.throws(() => bots.receipt("nonprivate"), /No readable receipt/);
 });
 
