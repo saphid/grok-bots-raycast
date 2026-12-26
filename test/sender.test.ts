@@ -106,25 +106,22 @@ test("rejected and unknown receipts survive exit 2 without retry", async () => {
 
 test("failed, truncated, duplicate, thrown, or mismatched send only reads same ID", async () => {
   for (const failure of [
-    "error",
-    "truncated",
-    "duplicate",
-    "throw",
-    "mismatch",
+    { code: null, stdout: secret },
+    { code: 1, stdout: secret },
+    { code: null, stdout: JSON.stringify(accepted) },
+    { code: 0, stdout: secret },
+    { code: 1, stdout: JSON.stringify(accepted) },
+    { code: 0, stdout: JSON.stringify({ ...accepted, requestId: "wrong" }) },
+    { code: 0, stdout: JSON.stringify({ ...accepted, bot: "goji" }) },
+    new Error(secret),
   ]) {
     const calls: string[][] = [];
     const sender = new Sender(async (args) => {
       calls.push(args);
       if (args[0] === "status")
         return { code: 0, stdout: JSON.stringify(accepted) };
-      if (failure === "throw") throw new Error(secret);
-      return {
-        code: failure === "duplicate" ? 1 : failure === "error" ? null : 0,
-        stdout:
-          failure === "mismatch"
-            ? JSON.stringify({ ...accepted, requestId: "wrong" })
-            : secret,
-      };
+      if (failure instanceof Error) throw failure;
+      return failure;
     });
     assert.deepEqual(
       await sender.send(pending, "Acknowledgment only"),
@@ -138,32 +135,47 @@ test("failed, truncated, duplicate, thrown, or mismatched send only reads same I
 });
 
 test("unreadable status keeps uncertain ID and never transmits again", async () => {
-  const calls: string[][] = [];
-  const sender = new Sender(async (args) => {
-    calls.push(args);
-    return { code: null, stdout: secret };
-  });
-  assert.deepEqual(await sender.send(pending, "Hello"), pending);
-  await assert.rejects(
-    sender.status(pending),
-    (error: Error) => !error.message.includes(secret),
-  );
-  assert.equal(calls.filter((args) => args[0] === "send").length, 1);
-  assert.ok(calls.every((args) => args.includes(pending.requestId)));
+  for (const status of [
+    { code: null, stdout: secret },
+    { code: 0, stdout: secret },
+    { code: 1, stdout: JSON.stringify(accepted) },
+    { code: 0, stdout: JSON.stringify({ ...accepted, bot: "goji" }) },
+    { code: 0, stdout: JSON.stringify({ ...accepted, requestId: "wrong" }) },
+  ]) {
+    const calls: string[][] = [];
+    const sender = new Sender(async (args) => {
+      calls.push(args);
+      return args[0] === "status" ? status : { code: null, stdout: secret };
+    });
+    assert.deepEqual(await sender.send(pending, "Hello"), pending);
+    assert.deepEqual(calls, [
+      ["send", "fleet", "--id", pending.requestId],
+      ["status", pending.requestId],
+    ]);
+    await assert.rejects(
+      sender.status(pending),
+      (error: Error) => !error.message.includes(secret),
+    );
+    assert.deepEqual(calls.slice(2), [["status", pending.requestId]]);
+  }
 });
 
 test("validation prevents blank or oversized messages and invalid identities", async () => {
   assert.ok(validateMessage(" \n"));
   assert.ok(validateMessage("é".repeat(16001)));
   assert.equal(validateMessage("é".repeat(16000)), undefined);
+  let calls = 0;
   const sender = new Sender(async () => {
-    assert.fail("must not spawn");
+    calls++;
+    return { code: null, stdout: "" };
   });
   await assert.rejects(sender.send(pending, " "));
+  await assert.rejects(sender.send(pending, "é".repeat(16001)));
   await assert.rejects(sender.send({ ...pending, bot: "--help" }, "Hello"));
   await assert.rejects(
     sender.send({ ...pending, requestId: "$(echo nope)" }, "Hello"),
   );
+  assert.equal(calls, 0);
   const ids = new Set(
     Array.from({ length: 100 }, () => createRequest("fleet").requestId),
   );
