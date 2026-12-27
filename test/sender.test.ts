@@ -49,11 +49,22 @@ test("list allowlists metadata and refuses secret-bearing diagnostic output", as
       ]),
     };
   });
-  assert.deepEqual(await sender.list(), [{ alias: "fleet", name: "Fleet" }]);
-  await assert.rejects(
-    new Sender(async () => ({ code: 1, stdout: secret })).list(),
-    (error: Error) => !error.message.includes(secret),
+  const bots = [{ alias: "fleet", name: "Fleet" }];
+  assert.deepEqual(await sender.list(), bots);
+  assert.deepEqual(
+    await new Sender(async () => ({ code: 0, stdout: "[]" })).list(),
+    [],
   );
+  for (const failure of [
+    { code: 1, stdout: secret },
+    { code: 1, stdout: JSON.stringify(bots) },
+    { code: 0, stdout: secret },
+  ]) {
+    await assert.rejects(
+      new Sender(async () => failure).list(),
+      (error: Error) => !error.message.includes(secret),
+    );
+  }
 });
 
 test("receipts discard raw notes, URLs and bodies and require matching identity", () => {
