@@ -43,6 +43,8 @@ node scripts/eval-sender.mjs
 | Trust a status receipt for another Bot              | Missed   | Caught  |
 | Trust a send receipt for another request            | Caught   | Caught  |
 
-The runner copies the TypeScript config, sender, history module, and sender tests into a temporary home. It loads the checkout's locked `tsx` and runs one focused Node test per process. Each clean control must pass. A fault scores one point only for an assertion failure in the selected test. Stale source matches, missing tests, skips, and setup errors invalidate the run.
+The runner copies the TypeScript config into a temporary home and uses the checkout's locked `tsx`. Each case gets its own copy of the sender, history module, and tests. The runner starts up to four cases at a time, one focused Node test per process. All clean controls must pass before the fault cases start.
+
+Results appear in table order. A fault scores one point only for an assertion failure in the selected test. Stale source matches, missing tests, skips, and setup errors invalidate the run.
 
 This measures how well the tests detect eight synthetic regressions. It cannot establish how often an agent makes these mistakes or whether guidance changes model behavior. It uses no model, live configuration, Raycast session, or Bot. Use reviewed local code only. The temporary home is not a security sandbox.

@@ -7,8 +7,8 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { availableParallelism, tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { run } from "node:test";
 
 const list = /^list allowlists /;
@@ -62,24 +62,44 @@ const guards = [
   ],
 ];
 
+async function runBatches(cases, evaluate) {
+  const size = Math.min(4, availableParallelism());
+  const results = [];
+  for (let i = 0; i < cases.length; i += size) {
+    const batch = await Promise.allSettled(
+      cases.slice(i, i + size).map(evaluate),
+    );
+    for (const result of batch) {
+      if (result.status === "rejected") throw result.reason;
+      results.push(result.value);
+    }
+  }
+  return results;
+}
+
 const source = readFileSync("src/sender.ts", "utf8");
+const history = readFileSync("src/history.ts");
+const tests = readFileSync("test/sender.test.ts");
 const boundary = "  async send(";
 const parts = source.split(boundary);
 assert.equal(parts.length, 2, "Expected one Sender.send method");
 const checkout = process.cwd();
-const root = mkdtempSync(join(tmpdir(), "grok-sender-"));
+const root = mkdtempSync(resolve(tmpdir(), "grok-sender-"));
 try {
-  mkdirSync(join(root, "src"));
-  mkdirSync(join(root, "test"));
-  for (const file of ["tsconfig.json", "src/history.ts", "test/sender.test.ts"])
-    copyFileSync(file, join(root, file));
+  copyFileSync("tsconfig.json", join(root, "tsconfig.json"));
   process.env = { HOME: root, TMPDIR: root, PATH: process.env.PATH };
   process.chdir(root);
 
   async function detects(code, pattern) {
-    writeFileSync("src/sender.ts", code);
+    const dir = mkdtempSync(join(root, "case-"));
+    mkdirSync(join(dir, "src"));
+    mkdirSync(join(dir, "test"));
+    writeFileSync(join(dir, "src/history.ts"), history);
+    writeFileSync(join(dir, "src/sender.ts"), code);
+    const file = join(dir, "test/sender.test.ts");
+    writeFileSync(file, tests);
     const events = run({
-      files: ["test/sender.test.ts"],
+      files: [file],
       execArgv: ["--import", import.meta.resolve("tsx")],
       testNamePatterns: [pattern],
       timeout: 10000,
@@ -99,22 +119,28 @@ try {
     return true;
   }
 
-  const controls = new Set(guards.map(([pattern]) => pattern));
-  for (const pattern of controls)
+  const controls = [...new Set(guards.map(([pattern]) => pattern))];
+  await runBatches(controls, async (pattern) => {
     assert.equal(await detects(source, pattern), false, String(pattern));
+  });
 
-  console.log(controls.size, "clean controls passed");
+  console.log(controls.length, "clean controls passed");
+  const results = await runBatches(
+    guards,
+    async ([pattern, name, before, after]) => {
+      const variant = [...parts];
+      const index = pattern === list || pattern === status ? 0 : 1;
+      assert.equal(
+        variant[index].split(before).length,
+        2,
+        "Stale fixture: " + name,
+      );
+      variant[index] = variant[index].replace(before, after);
+      return { name, detected: await detects(variant.join(boundary), pattern) };
+    },
+  );
   let caught = 0;
-  for (const [pattern, name, before, after] of guards) {
-    const variant = [...parts];
-    const index = pattern === list || pattern === status ? 0 : 1;
-    assert.equal(
-      variant[index].split(before).length,
-      2,
-      "Stale fixture: " + name,
-    );
-    variant[index] = variant[index].replace(before, after);
-    const detected = await detects(variant.join(boundary), pattern);
+  for (const { name, detected } of results) {
     if (detected) caught++;
     console.log(detected ? "caught" : "missed", name);
   }
