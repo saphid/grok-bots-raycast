@@ -11,11 +11,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "node:test";
 
+const list = /^list allowlists /;
 const validation = /^validation prevents /;
 const recovery = /^failed, truncated,/;
 const status = /^unreadable status /;
 const identity = "parse(result.stdout), pending.requestId, pending.bot";
 const guards = [
+  [
+    list,
+    "trust a valid Bot list after command failure",
+    "result.code !== 0 || !Array.isArray(value)",
+    "!Array.isArray(value)",
+  ],
+  [
+    list,
+    "treat malformed list output as an empty list",
+    "const value = parse(result.stdout);",
+    "const value = parse(result.stdout) ?? [];",
+  ],
   [
     validation,
     "run before rejecting a blank message",
@@ -94,7 +107,7 @@ try {
   let caught = 0;
   for (const [pattern, name, before, after] of guards) {
     const variant = [...parts];
-    const index = pattern === status ? 0 : 1;
+    const index = pattern === list || pattern === status ? 0 : 1;
     assert.equal(
       variant[index].split(before).length,
       2,
