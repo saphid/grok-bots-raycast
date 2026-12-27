@@ -240,10 +240,14 @@ test("journal failure or corruption prevents send and retains prior IDs", async 
   };
   await assert.rejects(deliver(storage, pending, "Hello", send));
   assert.equal(sends, 0);
-  const corrupt = memory();
-  corrupt.data.set("delivery-receipts-v1", "bad JSON");
-  await assert.rejects(deliver(corrupt, pending, "Hello", send));
-  assert.equal(sends, 0);
+  for (const raw of ["bad JSON", ""]) {
+    const corrupt = memory();
+    corrupt.data.set("delivery-receipts-v1", raw);
+    await assert.rejects(deliver(corrupt, pending, "Hello", send));
+    assert.equal(sends, 0);
+    assert.equal(corrupt.data.get("delivery-receipts-v1"), raw);
+    await assert.rejects(loadHistory(corrupt));
+  }
   const good = memory();
   const next = {
     ...pending,
