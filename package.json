@@ -27,7 +27,7 @@
     "lint": "eslint src cli scripts test && prettier --check src cli scripts test",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test test/*.test.ts",
-    "check": "node --run typecheck && node --run test && node --run lint && node --run build",
+    "check": "echo typecheck test lint | xargs -n 1 -P 3 node --run && node --run build",
     "setup": "node scripts/setup.ts",
     "bots": "node cli/grok-bots.ts"
   },
