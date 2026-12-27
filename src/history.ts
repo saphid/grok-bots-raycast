@@ -16,7 +16,7 @@ function newestFirst(a: Receipt, b: Receipt) {
 }
 
 function parseHistory(raw: string | undefined): Receipt[] {
-  if (!raw) return [];
+  if (raw === undefined) return [];
   // A corrupt journal must not silently become empty and lose uncertain IDs.
   const rows: unknown = JSON.parse(raw);
   if (!Array.isArray(rows)) throw new Error("Cannot read delivery history.");
