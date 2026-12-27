@@ -8,7 +8,11 @@ const key = "delivery-receipts-v1";
 let writes: Promise<void> = Promise.resolve();
 
 export async function loadHistory(storage: Storage): Promise<Receipt[]> {
-  return parseHistory(await storage.getItem(key));
+  return parseHistory(await storage.getItem(key)).sort(newestFirst);
+}
+
+function newestFirst(a: Receipt, b: Receipt) {
+  return Date.parse(b.createdAt) - Date.parse(a.createdAt);
 }
 
 function parseHistory(raw: string | undefined): Receipt[] {
@@ -19,28 +23,39 @@ function parseHistory(raw: string | undefined): Receipt[] {
   const receipts = rows.map((row) => readReceipt(row));
   if (receipts.some((row) => !row))
     throw new Error("Cannot read delivery history.");
-  return (receipts as Receipt[]).sort(
-    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
-  );
+  return receipts as Receipt[];
 }
 
 export function saveReceipt(
   storage: Storage,
   receipt: Receipt,
   mode: "update" | "before-send" = "update",
-): Promise<void> {
+): Promise<Receipt[]> {
   // A delayed refresh must not overwrite a newer pending ID.
   const write = writes.then(async () => {
     const raw = await storage.getItem(key);
-    const history = parseHistory(raw);
-    const next = JSON.stringify([
-      receipt,
-      ...history.filter((row) => row.requestId !== receipt.requestId),
-    ]);
+    const updated = readReceipt(receipt);
+    if (!updated) throw new Error("Cannot save delivery receipt.");
+    const rows = parseHistory(raw);
+    const others = rows.filter((row) => row.requestId !== updated.requestId);
+    const history = [updated, ...others].sort(newestFirst);
+    // Earlier versions stored the last checked receipt first regardless of date.
+    if (
+      mode === "update" &&
+      history[0] !== updated &&
+      rows[0]?.requestId === updated.requestId &&
+      raw === JSON.stringify([updated, ...others])
+    )
+      return history;
+    const next = JSON.stringify(history);
     if (mode === "before-send" || next !== raw)
       await storage.setItem(key, next);
+    return history;
   });
-  writes = write.catch(() => {});
+  writes = write.then(
+    () => {},
+    () => {},
+  );
   return write;
 }
 
@@ -50,13 +65,14 @@ export async function deliver(
   pending: Receipt,
   message: string,
   send: (pending: Receipt, message: string) => Promise<Receipt>,
-): Promise<Receipt> {
+): Promise<{ receipt: Receipt; history?: Receipt[] }> {
   await saveReceipt(storage, pending, "before-send");
   const receipt = await send(pending, message);
   try {
-    await saveReceipt(storage, receipt);
+    const history = await saveReceipt(storage, receipt);
+    return { receipt, history };
   } catch {
     /* Original unknown ID remains available for inspection. */
+    return { receipt };
   }
-  return receipt;
 }

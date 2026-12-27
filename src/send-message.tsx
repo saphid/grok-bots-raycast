@@ -66,6 +66,8 @@ const states = {
   },
 };
 
+type UpdateHistory = (history?: Receipt[]) => Promise<void>;
+
 function ReceiptView({
   initial,
   bots,
@@ -73,7 +75,7 @@ function ReceiptView({
 }: {
   initial: Receipt;
   bots: Bot[];
-  onUpdate: () => Promise<void>;
+  onUpdate: UpdateHistory;
 }) {
   const { pop } = useNavigation();
   const [receipt, setReceipt] = useState(initial);
@@ -89,9 +91,9 @@ function ReceiptView({
     setBusy(true);
     try {
       const next = await sender.status(receipt);
-      await saveReceipt(storage, next);
+      const history = await saveReceipt(storage, next);
       setReceipt(next);
-      await onUpdate().catch(() => {});
+      await onUpdate(history).catch(() => {});
       await showToast({
         style: Toast.Style.Success,
         title: "Receipt checked",
@@ -188,7 +190,7 @@ function Compose({
   bots: Bot[];
   initialBot: Bot;
   initialMessage?: string;
-  onUpdate: () => Promise<void>;
+  onUpdate: UpdateHistory;
 }) {
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -211,23 +213,15 @@ function Compose({
     sending.current = true;
     setBusy(true);
     const pending = createRequest(values.bot);
-    try {
-      const receipt = await deliver(
-        storage,
-        pending,
-        values.message,
-        (request, message) => sender.send(request, message),
-      );
-      // Replace the form with its result. Back returns straight to the Bot list.
-      // A summary reload must never hide the receipt or leave a spent form.
-      setResult(receipt);
-    } catch {
-      // Keep the original ID visible even if the journal could not be read.
-      setResult(pending);
-    } finally {
-      setBusy(false);
-      await onUpdate().catch(() => {});
-    }
+    const { receipt, history } = await deliver(
+      storage,
+      pending,
+      values.message,
+      (request, message) => sender.send(request, message),
+    ).catch(() => ({ receipt: pending, history: undefined }));
+    setResult(receipt);
+    setBusy(false);
+    await onUpdate(history).catch(() => {});
   }
 
   if (result)
@@ -307,7 +301,7 @@ const ReceiptRows = memo(function ReceiptRows({
   bots: Bot[];
   include: (receipt: Receipt) => boolean;
   load: () => Promise<void>;
-  reloadHistory: () => Promise<void>;
+  reloadHistory: UpdateHistory;
 }) {
   const { push } = useNavigation();
 
@@ -393,8 +387,8 @@ export default function Command() {
   const [selectedId, setSelectedId] = useState<string>();
   const [searchText, setSearchText] = useState("");
   const draft = parseComposeQuery(searchText, bots);
-  const reloadHistory = useCallback(async () => {
-    setHistory(await loadHistory(storage));
+  const reloadHistory = useCallback(async (saved?: Receipt[]) => {
+    setHistory(saved ?? (await loadHistory(storage)));
   }, []);
   const load = useCallback(async () => {
     setBusy(true);
