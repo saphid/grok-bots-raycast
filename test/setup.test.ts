@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  existsSync,
   mkdtempSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -26,11 +28,24 @@ test("setup installs a working sender under paths with spaces and quotes, and ne
   const original = readFileSync(first.executable, "utf8");
   assert.equal(first.installed, true);
   assert.equal(statSync(first.executable).mode & 0o777, 0o700);
-  const output = execFileSync(first.executable, ["list"], {
-    env: { ...process.env, HOME: root },
-    encoding: "utf8",
-  });
-  assert.deepEqual(JSON.parse(output), []);
+  function list(env: NodeJS.ProcessEnv = {}) {
+    const output = execFileSync(first.executable, ["list"], {
+      env: { HOME: root, ...env },
+      encoding: "utf8",
+    });
+    assert.deepEqual(JSON.parse(output), []);
+  }
+  const cache = join(root, "Library", "Caches", "grok-bots");
+  const custom = join(root, "custom cache");
+  list({ NODE_COMPILE_CACHE: custom });
+  assert.ok(existsSync(custom));
+  assert.ok(!existsSync(cache));
+  list();
+  assert.ok(
+    readdirSync(cache, { recursive: true, withFileTypes: true }).some((entry) =>
+      entry.isFile(),
+    ),
+  );
   assert.equal(
     installSender(root, "/changed/node", "/changed/cli").installed,
     false,

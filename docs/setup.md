@@ -8,6 +8,8 @@
 
 Clone this repository, run `npm ci`, then `npm run setup`. Setup installs a small launcher at `~/.local/bin/grok-bots`, using the current Node executable and checkout. It never overwrites an existing file or symlink there and never replaces existing credentials. If a pre-existing sender fails its check, setup stops with instructions to inspect it privately.
 
+New launchers let Node reuse compiled code in `~/Library/Caches/grok-bots` between commands. The launcher respects an existing `NODE_COMPILE_CACHE` path. Set `NODE_DISABLE_COMPILE_CACHE=1` to disable the cache. Bot configuration and receipts stay in `~/.config/grok-bots`.
+
 ## Connect your Bot
 
 In the Bot's own conversation, ask it to create an active webhook routine:
