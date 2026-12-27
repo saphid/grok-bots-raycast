@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import {
   mkdirSync,
@@ -15,6 +15,9 @@ import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Bots, validateBot } from "../cli/bots";
+
+const cliCache = mkdtempSync(join(tmpdir(), "grok-bots-compile-"));
+after(() => rmSync(cliCache, { recursive: true, force: true }));
 
 const bot = {
   name: "Test Bot",
@@ -195,7 +198,10 @@ test("status-many reads exact IDs in order and never prints a partial result", (
     spawnSync(
       process.execPath,
       [join(__dirname, "../cli/grok-bots.ts"), "status-many", ...ids],
-      { env: { ...process.env, HOME: root }, encoding: "utf8" },
+      {
+        env: { ...process.env, HOME: root, NODE_COMPILE_CACHE: cliCache },
+        encoding: "utf8",
+      },
     );
   const selected = [rows[20], ...rows.slice(0, 18), rows[20]];
   const result = run(...selected.map((row) => row.requestId));
@@ -245,7 +251,7 @@ test("concurrent setup successes retain every alias; same-alias overwrite is ref
           process.execPath,
           [join(__dirname, "../cli/grok-bots.ts"), "add", alias, "--stdin"],
           {
-            env: { ...process.env, HOME: root },
+            env: { ...process.env, HOME: root, NODE_COMPILE_CACHE: cliCache },
             stdio: ["pipe", "pipe", "pipe"],
           },
         );
