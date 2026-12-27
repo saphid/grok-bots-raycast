@@ -183,6 +183,21 @@ test("validation prevents blank or oversized messages and invalid identities", a
   assert.ok([...ids].every((id) => /^[A-Za-z0-9_-]{1,80}$/.test(id)));
 });
 
+test("delivery returns the saved history including concurrent updates", async () => {
+  const storage = memory();
+  const other = {
+    ...pending,
+    requestId: "other",
+    createdAt: "2026-11-08T01:00:00.000Z",
+  };
+  const result = await deliver(storage, pending, "Hello", async () => {
+    await saveReceipt(storage, other);
+    return accepted;
+  });
+  assert.deepEqual(result, { receipt: accepted, history: [other, accepted] });
+  assert.deepEqual(await loadHistory(storage), [other, accepted]);
+});
+
 test("journal saves unknown before sending, stores no body, and survives interrupted final save", async () => {
   const storage = memory();
   const result = await deliver(
@@ -197,7 +212,7 @@ test("journal saves unknown before sending, stores no body, and survives interru
       return accepted;
     },
   );
-  assert.deepEqual(result, accepted);
+  assert.deepEqual(result, { receipt: accepted });
   assert.deepEqual(await loadHistory(storage), [pending]);
   assert.ok(!JSON.stringify([...storage.data]).includes("PRIVATE_MESSAGE"));
 });
