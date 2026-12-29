@@ -17,15 +17,10 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import {
-  deliver,
-  loadHistory,
-  reuseUnchangedHistory,
-  saveReceipt,
-  Storage,
-} from "./history";
+import { deliver, loadHistory, saveReceipt, Storage } from "./history";
 import { Bot, createRequest, Receipt, Sender, validateMessage } from "./sender";
 import { parseComposeQuery } from "./compose-query";
+import { reuseUnchangedHistory } from "./receipt-list";
 
 async function openBot() {
   try {

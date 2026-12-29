@@ -11,24 +11,6 @@ export async function loadHistory(storage: Storage): Promise<Receipt[]> {
   return parseHistory(await storage.getItem(key)).sort(newestFirst);
 }
 
-// Keep memoized receipt rows when a refresh returns fresh copies of the same journal.
-export function reuseUnchangedHistory(current: Receipt[], next: Receipt[]) {
-  if (current.length !== next.length) return next;
-  for (let i = 0; i < current.length; i++) {
-    const a = current[i];
-    const b = next[i];
-    if (
-      a.requestId !== b.requestId ||
-      a.bot !== b.bot ||
-      a.createdAt !== b.createdAt ||
-      a.status !== b.status ||
-      a.httpStatus !== b.httpStatus
-    )
-      return next;
-  }
-  return current;
-}
-
 function newestFirst(a: Receipt, b: Receipt) {
   return Date.parse(b.createdAt) - Date.parse(a.createdAt);
 }

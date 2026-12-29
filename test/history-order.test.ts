@@ -1,12 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  loadHistory,
-  reuseUnchangedHistory,
-  saveReceipt,
-  Storage,
-} from "../src/history";
+import { loadHistory, saveReceipt, Storage } from "../src/history";
 import { Receipt } from "../src/sender";
+import { reuseUnchangedHistory } from "../src/receipt-list";
 
 test("checking an older delivery does not displace a newer one in recent history", async () => {
   const data = new Map<string, string>();
