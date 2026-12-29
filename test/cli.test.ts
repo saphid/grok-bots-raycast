@@ -198,12 +198,13 @@ test("recent matches a stable full sort across batches and tied dates", (t) => {
       mode: 0o600,
     });
   }
+  writeFileSync(join(dir, "z-broken.json"), "{", { mode: 0o600 });
+  writeFileSync(join(dir, ".temp.json"), "{", { mode: 0o600 });
   const expected = readdirSync(dir)
+    .filter((name) => name.startsWith("r-"))
     .map((name) => bots.receipt(name.slice(0, -5)))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, 20);
-  writeFileSync(join(dir, "z-broken.json"), "{", { mode: 0o600 });
-  writeFileSync(join(dir, ".temp.json"), "{", { mode: 0o600 });
   assert.deepEqual(bots.recent(), { receipts: expected, skipped: 1 });
 });
 
