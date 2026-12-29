@@ -179,6 +179,34 @@ test("receipt listing keeps readable entries and counts damaged or nonprivate fi
   assert.throws(() => bots.receipt("nonprivate"), /No readable receipt/);
 });
 
+test("recent matches a stable full sort across batches and tied dates", (t) => {
+  const { root, bots } = fixture(t);
+  const dir = join(root, "receipts");
+  mkdirSync(dir, { mode: 0o700 });
+  for (let i = 0; i < 205; i++) {
+    const requestId = `r-${i}`;
+    const row = {
+      requestId,
+      bot: "test",
+      // The later string represents an earlier instant.
+      createdAt:
+        i % 17 === 0 ? "2026-01-02T00:00:00+11:00" : "2026-01-01T23:00:00Z",
+      status: "accepted",
+      note: "fixture",
+    };
+    writeFileSync(join(dir, `${requestId}.json`), JSON.stringify(row), {
+      mode: 0o600,
+    });
+  }
+  const expected = readdirSync(dir)
+    .map((name) => bots.receipt(name.slice(0, -5)))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 20);
+  writeFileSync(join(dir, "z-broken.json"), "{", { mode: 0o600 });
+  writeFileSync(join(dir, ".temp.json"), "{", { mode: 0o600 });
+  assert.deepEqual(bots.recent(), { receipts: expected, skipped: 1 });
+});
+
 test("status-many reads exact IDs in order and never prints a partial result", (t) => {
   const { root } = fixture(t);
   const dir = join(root, ".config", "grok-bots", "receipts");
