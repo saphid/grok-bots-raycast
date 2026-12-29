@@ -17,7 +17,13 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { deliver, loadHistory, saveReceipt, Storage } from "./history";
+import {
+  deliver,
+  loadHistory,
+  reuseUnchangedHistory,
+  saveReceipt,
+  Storage,
+} from "./history";
 import { Bot, createRequest, Receipt, Sender, validateMessage } from "./sender";
 import { parseComposeQuery } from "./compose-query";
 
@@ -388,7 +394,8 @@ export default function Command() {
   const [searchText, setSearchText] = useState("");
   const draft = parseComposeQuery(searchText, bots);
   const reloadHistory = useCallback(async (saved?: Receipt[]) => {
-    setHistory(saved ?? (await loadHistory(storage)));
+    const next = saved ?? (await loadHistory(storage));
+    setHistory((current) => reuseUnchangedHistory(current, next));
   }, []);
   const load = useCallback(async () => {
     setBusy(true);
