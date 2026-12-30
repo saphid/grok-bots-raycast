@@ -20,6 +20,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { deliver, loadHistory, saveReceipt, Storage } from "./history";
 import { Bot, createRequest, Receipt, Sender, validateMessage } from "./sender";
 import { parseComposeQuery } from "./compose-query";
+import { reuseUnchangedHistory } from "./receipt-list";
 
 async function openBot() {
   try {
@@ -399,7 +400,8 @@ export default function Command() {
   const [searchText, setSearchText] = useState("");
   const draft = parseComposeQuery(searchText, bots);
   const reloadHistory = useCallback(async (saved?: Receipt[]) => {
-    setHistory(saved ?? (await loadHistory(storage)));
+    const next = saved ?? (await loadHistory(storage));
+    setHistory((current) => reuseUnchangedHistory(current, next));
   }, []);
   const load = useCallback(async () => {
     setBusy(true);
