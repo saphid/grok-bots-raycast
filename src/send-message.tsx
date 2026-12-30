@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { deliver, loadHistory, saveReceipt, Storage } from "./history";
 import { Bot, createRequest, Receipt, Sender, validateMessage } from "./sender";
+import { receiptNameLookup } from "./receipt-name";
 import { parseComposeQuery } from "./compose-query";
 import { reuseUnchangedHistory } from "./receipt-list";
 
@@ -305,12 +306,14 @@ const needsAttention = (receipt: Receipt) => !isAccepted(receipt);
 const ReceiptRows = memo(function ReceiptRows({
   history,
   bots,
+  receiptName,
   include,
   load,
   reloadHistory,
 }: {
   history: Receipt[];
   bots: Bot[];
+  receiptName: (alias: string) => string;
   include: (receipt: Receipt) => boolean;
   load: () => Promise<void>;
   reloadHistory: UpdateHistory;
@@ -319,8 +322,7 @@ const ReceiptRows = memo(function ReceiptRows({
 
   function receiptRow(receipt: Receipt) {
     const state = states[receipt.status];
-    const name =
-      bots.find((bot) => bot.alias === receipt.bot)?.name ?? receipt.bot;
+    const name = receiptName(receipt.bot);
     const label = {
       accepted: "Accepted",
       rejected: "Rejected",
@@ -428,7 +430,13 @@ export default function Command() {
     void load();
   }, [load]);
 
-  const receiptProps = { history, bots, load, reloadHistory };
+  // Short histories cost less to scan. Reuse the index across both sections.
+  const indexNames = history.length >= 32 && bots.length >= 8;
+  const receiptName = useMemo(
+    () => receiptNameLookup(bots, indexNames),
+    [bots, indexNames],
+  );
+  const receiptProps = { history, bots, receiptName, load, reloadHistory };
   return (
     <List
       isLoading={busy}
