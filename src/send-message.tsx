@@ -16,7 +16,7 @@ import {
 } from "@raycast/api";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { deliver, loadHistory, saveReceipt, Storage } from "./history";
 import { Bot, createRequest, Receipt, Sender, validateMessage } from "./sender";
 import { parseComposeQuery } from "./compose-query";
@@ -181,6 +181,11 @@ function ReceiptView({
   );
 }
 
+function visibleMessageBytes(message: string) {
+  const bytes = Buffer.byteLength(message, "utf8");
+  return bytes > 28_000 ? bytes : undefined;
+}
+
 function Compose({
   bots,
   initialBot,
@@ -196,11 +201,24 @@ function Compose({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [botAlias, setBotAlias] = useState(initialBot.alias);
-  const [messageBytes, setMessageBytes] = useState(
-    Buffer.byteLength(initialMessage, "utf8"),
+  const [messageBytes, setMessageBytes] = useState(() =>
+    visibleMessageBytes(initialMessage),
   );
   const [result, setResult] = useState<Receipt>();
   const selectedBot = bots.find((bot) => bot.alias === botAlias) ?? initialBot;
+
+  const botItems = useMemo(
+    () =>
+      bots.map((bot) => (
+        <Form.Dropdown.Item
+          key={bot.alias}
+          value={bot.alias}
+          title={bot.name}
+          icon={Icon.Message}
+        />
+      )),
+    [bots],
+  );
 
   async function submit(values: { bot: string; message: string }) {
     if (sending.current) return;
@@ -248,14 +266,7 @@ function Compose({
         onChange={setBotAlias}
         storeValue={false}
       >
-        {bots.map((bot) => (
-          <Form.Dropdown.Item
-            key={bot.alias}
-            value={bot.alias}
-            title={bot.name}
-            icon={Icon.Message}
-          />
-        ))}
+        {botItems}
       </Form.Dropdown>
       <Form.TextArea
         id="message"
@@ -267,10 +278,10 @@ function Compose({
         error={error}
         onChange={(value) => {
           setError(undefined);
-          setMessageBytes(Buffer.byteLength(value, "utf8"));
+          setMessageBytes(visibleMessageBytes(value));
         }}
       />
-      {messageBytes > 28_000 && (
+      {messageBytes !== undefined && (
         <Form.Description
           title="Length"
           text={`${messageBytes.toLocaleString()} / 32,000 bytes`}
