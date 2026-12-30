@@ -220,22 +220,26 @@ export class Bots {
     const dir = join(this.root, "receipts");
     this.privateDir(dir);
     const receipts: Receipt[] = [];
+    const limit = 20;
+    function keepNewest() {
+      // Stable sorting keeps earlier directory entries first on ties.
+      receipts.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      if (receipts.length > limit) receipts.length = limit;
+    }
+
     let skipped = 0;
-    for (const name of readdirSync(dir).filter((name) =>
-      /^[A-Za-z0-9_-]+\.json$/.test(name),
-    )) {
+    for (const name of readdirSync(dir)) {
+      if (!/^[A-Za-z0-9_-]+\.json$/.test(name)) continue;
       try {
         receipts.push(this.receipt(name.slice(0, -5)));
       } catch {
         skipped++;
       }
+      // Discarded entries cannot reach the top 20 as more files arrive.
+      if (receipts.length === 100) keepNewest();
     }
-    return {
-      receipts: receipts
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .slice(0, 20),
-      skipped,
-    };
+    keepNewest();
+    return { receipts, skipped };
   }
 
   async send(
